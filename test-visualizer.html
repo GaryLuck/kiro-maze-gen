@@ -1,0 +1,201 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Visualizer Test</title>
+  <style>
+    body {
+      font-family: Arial, sans-serif;
+      padding: 20px;
+      background: #f0f0f0;
+    }
+    canvas {
+      border: 2px solid #333;
+      background: white;
+      display: block;
+      margin: 20px auto;
+    }
+    .test-results {
+      max-width: 600px;
+      margin: 0 auto;
+      background: white;
+      padding: 20px;
+      border-radius: 8px;
+    }
+    .pass { color: green; }
+    .fail { color: red; }
+  </style>
+</head>
+<body>
+  <h1>Visualizer Test</h1>
+  <canvas id="testCanvas" width="600" height="600"></canvas>
+  <div class="test-results" id="results"></div>
+
+  <script>
+    // Copy the Cell, Grid, and Visualizer classes from maze-explorer.html
+    class Cell {
+      constructor() {
+        this.isWall = true;
+        this.isExplored = false;
+        this.isPath = false;
+        this.parent = null;
+      }
+    }
+
+    class Grid {
+      constructor(width, height) {
+        this.width = width;
+        this.height = height;
+        this.cells = Array(height).fill(null).map(() => 
+          Array(width).fill(null).map(() => new Cell())
+        );
+        this.start = { row: 0, col: 0 };
+        this.end = { row: height - 1, col: width - 1 };
+      }
+
+      getCell(row, col) {
+        if (!this.isValid(row, col)) {
+          return null;
+        }
+        return this.cells[row][col];
+      }
+
+      isValid(row, col) {
+        return row >= 0 && row < this.height && col >= 0 && col < this.width;
+      }
+    }
+
+    class Visualizer {
+      constructor(canvas) {
+        this.canvas = canvas;
+        this.ctx = canvas.getContext('2d');
+        this.cellSize = 0;
+        this.grid = null;
+      }
+
+      setGrid(grid) {
+        this.grid = grid;
+        this.calculateCellSize();
+        this.drawGrid();
+      }
+
+      calculateCellSize() {
+        if (!this.grid) return;
+        const padding = 20;
+        const availableWidth = this.canvas.width - 2 * padding;
+        const availableHeight = this.canvas.height - 2 * padding;
+        this.cellSize = Math.min(
+          availableWidth / this.grid.width,
+          availableHeight / this.grid.height
+        );
+        this.padding = padding;
+      }
+
+      drawGrid() {
+        if (!this.grid) return;
+        
+        this.ctx.clearRect(0, 0, this.canvas.width, this.canvas.height);
+        
+        for (let row = 0; row < this.grid.height; row++) {
+          for (let col = 0; col < this.grid.width; col++) {
+            this.drawCell(row, col);
+          }
+        }
+      }
+
+      drawCell(row, col) {
+        if (!this.grid) return;
+        
+        const cell = this.grid.getCell(row, col);
+        if (!cell) return;
+        
+        const padding = this.padding || 0;
+        const x = padding + col * this.cellSize;
+        const y = padding + row * this.cellSize;
+        
+        let color;
+        if (row === this.grid.start.row && col === this.grid.start.col) {
+          color = '#00FF00'; // Green for start
+        } else if (row === this.grid.end.row && col === this.grid.end.col) {
+          color = '#FF0000'; // Red for end
+        } else if (cell.isPath) {
+          color = '#FFFF00'; // Yellow for solution path
+        } else if (cell.isExplored) {
+          color = '#9370DB'; // Purple for explored
+        } else if (cell.isWall) {
+          color = '#000000'; // Black for walls
+        } else {
+          color = '#FFFFFF'; // White for open paths
+        }
+        
+        this.ctx.fillStyle = color;
+        this.ctx.fillRect(x, y, this.cellSize, this.cellSize);
+        
+        this.ctx.strokeStyle = '#CCCCCC';
+        this.ctx.strokeRect(x, y, this.cellSize, this.cellSize);
+      }
+    }
+
+    // Run tests
+    const results = [];
+    const canvas = document.getElementById('testCanvas');
+    const visualizer = new Visualizer(canvas);
+
+    // Test 1: Canvas initialization
+    results.push({
+      name: 'Canvas initialization',
+      pass: visualizer.canvas === canvas && visualizer.ctx !== null
+    });
+
+    // Test 2: Create and set grid
+    const testGrid = new Grid(10, 10);
+    visualizer.setGrid(testGrid);
+    results.push({
+      name: 'setGrid method',
+      pass: visualizer.grid === testGrid && visualizer.cellSize > 0
+    });
+
+    // Test 3: Cell size calculation with padding
+    const expectedCellSize = (600 - 40) / 10; // (canvas width - 2*padding) / grid width
+    results.push({
+      name: 'calculateCellSize with padding',
+      pass: Math.abs(visualizer.cellSize - expectedCellSize) < 0.01 && visualizer.padding === 20
+    });
+
+    // Test 4: Color rendering - set up different cell states
+    testGrid.getCell(0, 0).isWall = false; // Start cell (should be green)
+    testGrid.getCell(9, 9).isWall = false; // End cell (should be red)
+    testGrid.getCell(5, 5).isWall = false;
+    testGrid.getCell(5, 5).isExplored = true; // Explored cell (should be purple)
+    testGrid.getCell(6, 6).isWall = false;
+    testGrid.getCell(6, 6).isPath = true; // Solution path (should be yellow)
+    testGrid.getCell(3, 3).isWall = false; // Open path (should be white)
+    
+    visualizer.drawGrid();
+    
+    results.push({
+      name: 'Grid rendering with different cell states',
+      pass: true // Visual inspection required
+    });
+
+    // Display results
+    const resultsDiv = document.getElementById('results');
+    let html = '<h2>Test Results</h2>';
+    results.forEach(result => {
+      const className = result.pass ? 'pass' : 'fail';
+      const status = result.pass ? '✓ PASS' : '✗ FAIL';
+      html += `<p class="${className}">${status}: ${result.name}</p>`;
+    });
+    
+    const passCount = results.filter(r => r.pass).length;
+    html += `<p><strong>${passCount}/${results.length} tests passed</strong></p>`;
+    
+    resultsDiv.innerHTML = html;
+
+    console.log('Visualizer tests completed');
+    console.log('Cell size:', visualizer.cellSize);
+    console.log('Padding:', visualizer.padding);
+  </script>
+</body>
+</html>

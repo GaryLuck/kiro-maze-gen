@@ -1,0 +1,499 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Pathfinding Test</title>
+  <style>
+    body {
+      font-family: Arial, sans-serif;
+      padding: 20px;
+      background: #f0f0f0;
+    }
+    .container {
+      max-width: 800px;
+      margin: 0 auto;
+      background: white;
+      padding: 20px;
+      border-radius: 8px;
+    }
+    canvas {
+      border: 2px solid #333;
+      display: block;
+      margin: 20px auto;
+    }
+    .controls {
+      text-align: center;
+      margin: 20px 0;
+    }
+    button {
+      padding: 10px 20px;
+      margin: 5px;
+      font-size: 16px;
+      cursor: pointer;
+    }
+    .status {
+      text-align: center;
+      margin: 10px 0;
+      font-weight: bold;
+    }
+  </style>
+</head>
+<body>
+  <div class="container">
+    <h1>Pathfinding Algorithm Test</h1>
+    <canvas id="testCanvas" width="400" height="400"></canvas>
+    <div class="controls">
+      <button id="test-bfs">Test BFS</button>
+      <button id="test-dfs">Test DFS</button>
+      <button id="test-astar">Test A*</button>
+      <button id="reset">Reset</button>
+    </div>
+    <div class="status" id="status">Click a button to test an algorithm</div>
+  </div>
+
+  <script>
+    // Copy Cell class
+    class Cell {
+      constructor() {
+        this.isWall = true;
+        this.isExplored = false;
+        this.isPath = false;
+        this.parent = null;
+      }
+    }
+
+    // Copy Grid class
+    class Grid {
+      constructor(width, height) {
+        this.width = width;
+        this.height = height;
+        this.cells = Array(height).fill(null).map(() => 
+          Array(width).fill(null).map(() => new Cell())
+        );
+        this.start = { row: 0, col: 0 };
+        this.end = { row: height - 1, col: width - 1 };
+      }
+
+      getCell(row, col) {
+        if (!this.isValid(row, col)) {
+          return null;
+        }
+        return this.cells[row][col];
+      }
+
+      getNeighbors(row, col) {
+        const neighbors = [];
+        const directions = [
+          { row: -1, col: 0 },
+          { row: 1, col: 0 },
+          { row: 0, col: -1 },
+          { row: 0, col: 1 }
+        ];
+
+        for (const dir of directions) {
+          const newRow = row + dir.row;
+          const newCol = col + dir.col;
+          if (this.isValid(newRow, newCol)) {
+            neighbors.push({ row: newRow, col: newCol });
+          }
+        }
+
+        return neighbors;
+      }
+
+      isValid(row, col) {
+        return row >= 0 && row < this.height && col >= 0 && col < this.width;
+      }
+
+      reset() {
+        for (let row = 0; row < this.height; row++) {
+          for (let col = 0; col < this.width; col++) {
+            const cell = this.cells[row][col];
+            cell.isExplored = false;
+            cell.isPath = false;
+            cell.parent = null;
+          }
+        }
+      }
+    }
+
+    // Copy MazeGenerator class (simplified)
+    class MazeGenerator {
+      generate(grid, algorithm) {
+        return this.recursiveBacktracking(grid);
+      }
+
+      recursiveBacktracking(grid) {
+        const startRow = Math.floor(Math.random() * grid.height);
+        const startCol = Math.floor(Math.random() * grid.width);
+        
+        grid.getCell(startRow, startCol).isWall = false;
+        
+        const stack = [{ row: startRow, col: startCol }];
+        const visited = new Set();
+        visited.add(`${startRow},${startCol}`);
+        
+        while (stack.length > 0) {
+          const current = stack[stack.length - 1];
+          const unvisitedNeighbors = this.getUnvisitedNeighbors(grid, current.row, current.col, visited);
+          
+          if (unvisitedNeighbors.length > 0) {
+            const next = unvisitedNeighbors[Math.floor(Math.random() * unvisitedNeighbors.length)];
+            const wallRow = Math.floor((current.row + next.row) / 2);
+            const wallCol = Math.floor((current.col + next.col) / 2);
+            grid.getCell(wallRow, wallCol).isWall = false;
+            grid.getCell(next.row, next.col).isWall = false;
+            visited.add(`${next.row},${next.col}`);
+            stack.push(next);
+          } else {
+            stack.pop();
+          }
+        }
+        
+        grid.getCell(grid.start.row, grid.start.col).isWall = false;
+        grid.getCell(grid.end.row, grid.end.col).isWall = false;
+      }
+
+      getUnvisitedNeighbors(grid, row, col, visited) {
+        const neighbors = [];
+        const directions = [
+          { row: -2, col: 0 },
+          { row: 2, col: 0 },
+          { row: 0, col: -2 },
+          { row: 0, col: 2 }
+        ];
+        
+        for (const dir of directions) {
+          const newRow = row + dir.row;
+          const newCol = col + dir.col;
+          const key = `${newRow},${newCol}`;
+          
+          if (grid.isValid(newRow, newCol) && !visited.has(key)) {
+            neighbors.push({ row: newRow, col: newCol });
+          }
+        }
+        
+        return neighbors;
+      }
+    }
+
+    // Copy Visualizer class
+    class Visualizer {
+      constructor(canvas) {
+        this.canvas = canvas;
+        this.ctx = canvas.getContext('2d');
+        this.cellSize = 0;
+        this.grid = null;
+      }
+
+      setGrid(grid) {
+        this.grid = grid;
+        this.calculateCellSize();
+        this.drawGrid();
+      }
+
+      calculateCellSize() {
+        if (!this.grid) return;
+        this.cellSize = this.canvas.width / this.grid.width;
+      }
+
+      drawGrid() {
+        if (!this.grid) return;
+        this.ctx.clearRect(0, 0, this.canvas.width, this.canvas.height);
+        for (let row = 0; row < this.grid.height; row++) {
+          for (let col = 0; col < this.grid.width; col++) {
+            this.drawCell(row, col);
+          }
+        }
+      }
+
+      drawCell(row, col) {
+        if (!this.grid) return;
+        const cell = this.grid.getCell(row, col);
+        if (!cell) return;
+        
+        const x = col * this.cellSize;
+        const y = row * this.cellSize;
+        
+        let color;
+        if (row === this.grid.start.row && col === this.grid.start.col) {
+          color = '#00FF00';
+        } else if (row === this.grid.end.row && col === this.grid.end.col) {
+          color = '#FF0000';
+        } else if (cell.isPath) {
+          color = '#FFFF00';
+        } else if (cell.isExplored) {
+          color = '#9370DB';
+        } else if (cell.isWall) {
+          color = '#000000';
+        } else {
+          color = '#FFFFFF';
+        }
+        
+        this.ctx.fillStyle = color;
+        this.ctx.fillRect(x, y, this.cellSize, this.cellSize);
+        this.ctx.strokeStyle = '#CCCCCC';
+        this.ctx.strokeRect(x, y, this.cellSize, this.cellSize);
+      }
+    }
+
+    // Copy MazeSolver class
+    class MazeSolver {
+      constructor(visualizer) {
+        this.visualizer = visualizer;
+        this.animationSpeed = 20;
+        this.isPaused = false;
+        this.isStopped = false;
+      }
+
+      async solve(grid, algorithm) {
+        grid.reset();
+        switch(algorithm) {
+          case 'bfs':
+            return await this.bfs(grid);
+          case 'dfs':
+            return await this.dfs(grid);
+          case 'astar':
+            return await this.astar(grid);
+          default:
+            return await this.bfs(grid);
+        }
+      }
+
+      async bfs(grid) {
+        const queue = [{ row: grid.start.row, col: grid.start.col }];
+        const visited = new Set();
+        visited.add(`${grid.start.row},${grid.start.col}`);
+        
+        const startCell = grid.getCell(grid.start.row, grid.start.col);
+        startCell.isExplored = true;
+        
+        while (queue.length > 0) {
+          if (this.isStopped) return false;
+          
+          const current = queue.shift();
+          
+          if (current.row === grid.end.row && current.col === grid.end.col) {
+            this.reconstructPath(grid, current.row, current.col);
+            return true;
+          }
+          
+          const neighbors = grid.getNeighbors(current.row, current.col);
+          for (const neighbor of neighbors) {
+            const key = `${neighbor.row},${neighbor.col}`;
+            const cell = grid.getCell(neighbor.row, neighbor.col);
+            
+            if (visited.has(key) || cell.isWall || !cell) {
+              continue;
+            }
+            
+            cell.isExplored = true;
+            cell.parent = { row: current.row, col: current.col };
+            visited.add(key);
+            queue.push(neighbor);
+            
+            await this.visualizeStep(neighbor.row, neighbor.col);
+          }
+        }
+        
+        return false;
+      }
+
+      async dfs(grid) {
+        const stack = [{ row: grid.start.row, col: grid.start.col }];
+        const visited = new Set();
+        visited.add(`${grid.start.row},${grid.start.col}`);
+        
+        const startCell = grid.getCell(grid.start.row, grid.start.col);
+        startCell.isExplored = true;
+        
+        while (stack.length > 0) {
+          if (this.isStopped) return false;
+          
+          const current = stack.pop();
+          
+          if (current.row === grid.end.row && current.col === grid.end.col) {
+            this.reconstructPath(grid, current.row, current.col);
+            return true;
+          }
+          
+          const neighbors = grid.getNeighbors(current.row, current.col);
+          for (const neighbor of neighbors) {
+            const key = `${neighbor.row},${neighbor.col}`;
+            const cell = grid.getCell(neighbor.row, neighbor.col);
+            
+            if (visited.has(key) || cell.isWall || !cell) {
+              continue;
+            }
+            
+            cell.isExplored = true;
+            cell.parent = { row: current.row, col: current.col };
+            visited.add(key);
+            stack.push(neighbor);
+            
+            await this.visualizeStep(neighbor.row, neighbor.col);
+          }
+        }
+        
+        return false;
+      }
+
+      async astar(grid) {
+        const openSet = [{
+          row: grid.start.row,
+          col: grid.start.col,
+          g: 0,
+          h: this.manhattanDistance(grid.start.row, grid.start.col, grid.end.row, grid.end.col),
+          f: this.manhattanDistance(grid.start.row, grid.start.col, grid.end.row, grid.end.col)
+        }];
+        
+        const visited = new Set();
+        const gScores = {};
+        gScores[`${grid.start.row},${grid.start.col}`] = 0;
+        
+        const startCell = grid.getCell(grid.start.row, grid.start.col);
+        startCell.isExplored = true;
+        
+        while (openSet.length > 0) {
+          if (this.isStopped) return false;
+          
+          openSet.sort((a, b) => a.f - b.f);
+          const current = openSet.shift();
+          const currentKey = `${current.row},${current.col}`;
+          
+          if (visited.has(currentKey)) {
+            continue;
+          }
+          
+          visited.add(currentKey);
+          
+          if (current.row === grid.end.row && current.col === grid.end.col) {
+            this.reconstructPath(grid, current.row, current.col);
+            return true;
+          }
+          
+          const neighbors = grid.getNeighbors(current.row, current.col);
+          for (const neighbor of neighbors) {
+            const key = `${neighbor.row},${neighbor.col}`;
+            const cell = grid.getCell(neighbor.row, neighbor.col);
+            
+            if (visited.has(key) || cell.isWall || !cell) {
+              continue;
+            }
+            
+            const tentativeG = current.g + 1;
+            
+            if (gScores[key] !== undefined && tentativeG >= gScores[key]) {
+              continue;
+            }
+            
+            gScores[key] = tentativeG;
+            const h = this.manhattanDistance(neighbor.row, neighbor.col, grid.end.row, grid.end.col);
+            const f = tentativeG + h;
+            
+            cell.isExplored = true;
+            cell.parent = { row: current.row, col: current.col };
+            
+            openSet.push({
+              row: neighbor.row,
+              col: neighbor.col,
+              g: tentativeG,
+              h: h,
+              f: f
+            });
+            
+            await this.visualizeStep(neighbor.row, neighbor.col);
+          }
+        }
+        
+        return false;
+      }
+
+      manhattanDistance(row1, col1, row2, col2) {
+        return Math.abs(row1 - row2) + Math.abs(col1 - col2);
+      }
+
+      reconstructPath(grid, endRow, endCol) {
+        let current = { row: endRow, col: endCol };
+        
+        while (current) {
+          const cell = grid.getCell(current.row, current.col);
+          if (cell) {
+            cell.isPath = true;
+            current = cell.parent;
+          } else {
+            break;
+          }
+        }
+        
+        if (this.visualizer) {
+          this.visualizer.drawGrid();
+        }
+      }
+
+      async visualizeStep(row, col) {
+        if (this.isStopped) return;
+        
+        while (this.isPaused && !this.isStopped) {
+          await this.sleep(100);
+        }
+        
+        if (this.visualizer) {
+          this.visualizer.drawCell(row, col);
+        }
+        
+        await this.sleep(this.animationSpeed);
+      }
+
+      sleep(ms) {
+        return new Promise(resolve => setTimeout(resolve, ms));
+      }
+    }
+
+    // Initialize test
+    const canvas = document.getElementById('testCanvas');
+    const visualizer = new Visualizer(canvas);
+    const mazeGenerator = new MazeGenerator();
+    const mazeSolver = new MazeSolver(visualizer);
+    
+    let testGrid = new Grid(15, 15);
+    mazeGenerator.generate(testGrid, 'recursive-backtracking');
+    visualizer.setGrid(testGrid);
+
+    const statusDiv = document.getElementById('status');
+
+    // Test buttons
+    document.getElementById('test-bfs').addEventListener('click', async () => {
+      statusDiv.textContent = 'Running BFS...';
+      mazeSolver.isStopped = false;
+      const result = await mazeSolver.solve(testGrid, 'bfs');
+      statusDiv.textContent = result ? 'BFS: Solution found!' : 'BFS: No solution';
+    });
+
+    document.getElementById('test-dfs').addEventListener('click', async () => {
+      statusDiv.textContent = 'Running DFS...';
+      mazeSolver.isStopped = false;
+      const result = await mazeSolver.solve(testGrid, 'dfs');
+      statusDiv.textContent = result ? 'DFS: Solution found!' : 'DFS: No solution';
+    });
+
+    document.getElementById('test-astar').addEventListener('click', async () => {
+      statusDiv.textContent = 'Running A*...';
+      mazeSolver.isStopped = false;
+      const result = await mazeSolver.solve(testGrid, 'astar');
+      statusDiv.textContent = result ? 'A*: Solution found!' : 'A*: No solution';
+    });
+
+    document.getElementById('reset').addEventListener('click', () => {
+      mazeSolver.isStopped = true;
+      testGrid = new Grid(15, 15);
+      mazeGenerator.generate(testGrid, 'recursive-backtracking');
+      visualizer.setGrid(testGrid);
+      statusDiv.textContent = 'Maze reset. Click a button to test an algorithm';
+    });
+
+    console.log('Pathfinding test initialized');
+  </script>
+</body>
+</html>

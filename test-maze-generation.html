@@ -1,0 +1,408 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <title>Maze Generation Test</title>
+  <style>
+    body {
+      font-family: Arial, sans-serif;
+      padding: 20px;
+    }
+    .test-result {
+      margin: 10px 0;
+      padding: 10px;
+      border-radius: 4px;
+    }
+    .pass {
+      background-color: #d4edda;
+      color: #155724;
+    }
+    .fail {
+      background-color: #f8d7da;
+      color: #721c24;
+    }
+  </style>
+</head>
+<body>
+  <h1>Maze Generation Algorithm Tests</h1>
+  <div id="results"></div>
+
+  <script>
+    // Copy Cell and Grid classes from main file
+    class Cell {
+      constructor() {
+        this.isWall = true;
+        this.isExplored = false;
+        this.isPath = false;
+        this.parent = null;
+      }
+    }
+
+    class Grid {
+      constructor(width, height) {
+        this.width = width;
+        this.height = height;
+        this.cells = Array(height).fill(null).map(() => 
+          Array(width).fill(null).map(() => new Cell())
+        );
+        this.start = { row: 0, col: 0 };
+        this.end = { row: height - 1, col: width - 1 };
+      }
+
+      getCell(row, col) {
+        if (!this.isValid(row, col)) {
+          return null;
+        }
+        return this.cells[row][col];
+      }
+
+      getNeighbors(row, col) {
+        const neighbors = [];
+        const directions = [
+          { row: -1, col: 0 },
+          { row: 1, col: 0 },
+          { row: 0, col: -1 },
+          { row: 0, col: 1 }
+        ];
+
+        for (const dir of directions) {
+          const newRow = row + dir.row;
+          const newCol = col + dir.col;
+          if (this.isValid(newRow, newCol)) {
+            neighbors.push({ row: newRow, col: newCol });
+          }
+        }
+
+        return neighbors;
+      }
+
+      isValid(row, col) {
+        return row >= 0 && row < this.height && col >= 0 && col < this.width;
+      }
+
+      reset() {
+        for (let row = 0; row < this.height; row++) {
+          for (let col = 0; col < this.width; col++) {
+            const cell = this.cells[row][col];
+            cell.isExplored = false;
+            cell.isPath = false;
+            cell.parent = null;
+          }
+        }
+      }
+    }
+
+    // Copy MazeGenerator class (simplified for testing)
+    class MazeGenerator {
+      generate(grid, algorithm) {
+        switch(algorithm) {
+          case 'recursive-backtracking':
+            return this.recursiveBacktracking(grid);
+          case 'prims':
+            return this.prims(grid);
+          case 'kruskals':
+            return this.kruskals(grid);
+          default:
+            return this.recursiveBacktracking(grid);
+        }
+      }
+
+      recursiveBacktracking(grid) {
+        const startRow = Math.floor(Math.random() * grid.height);
+        const startCol = Math.floor(Math.random() * grid.width);
+        grid.getCell(startRow, startCol).isWall = false;
+        const stack = [{ row: startRow, col: startCol }];
+        const visited = new Set();
+        visited.add(`${startRow},${startCol}`);
+        
+        while (stack.length > 0) {
+          const current = stack[stack.length - 1];
+          const unvisitedNeighbors = this.getUnvisitedNeighbors(grid, current.row, current.col, visited);
+          
+          if (unvisitedNeighbors.length > 0) {
+            const next = unvisitedNeighbors[Math.floor(Math.random() * unvisitedNeighbors.length)];
+            const wallRow = Math.floor((current.row + next.row) / 2);
+            const wallCol = Math.floor((current.col + next.col) / 2);
+            grid.getCell(wallRow, wallCol).isWall = false;
+            grid.getCell(next.row, next.col).isWall = false;
+            visited.add(`${next.row},${next.col}`);
+            stack.push(next);
+          } else {
+            stack.pop();
+          }
+        }
+        
+        grid.getCell(grid.start.row, grid.start.col).isWall = false;
+        grid.getCell(grid.end.row, grid.end.col).isWall = false;
+      }
+
+      getUnvisitedNeighbors(grid, row, col, visited) {
+        const neighbors = [];
+        const directions = [
+          { row: -2, col: 0 },
+          { row: 2, col: 0 },
+          { row: 0, col: -2 },
+          { row: 0, col: 2 }
+        ];
+        
+        for (const dir of directions) {
+          const newRow = row + dir.row;
+          const newCol = col + dir.col;
+          const key = `${newRow},${newCol}`;
+          
+          if (grid.isValid(newRow, newCol) && !visited.has(key)) {
+            neighbors.push({ row: newRow, col: newCol });
+          }
+        }
+        
+        return neighbors;
+      }
+
+      prims(grid) {
+        const startRow = Math.floor(Math.random() * grid.height);
+        const startCol = Math.floor(Math.random() * grid.width);
+        grid.getCell(startRow, startCol).isWall = false;
+        const frontier = [];
+        this.addWallsToFrontier(grid, startRow, startCol, frontier);
+        
+        while (frontier.length > 0) {
+          const randomIndex = Math.floor(Math.random() * frontier.length);
+          const wall = frontier.splice(randomIndex, 1)[0];
+          const cells = this.getCellsAdjacentToWall(grid, wall);
+          
+          if (cells.length === 2) {
+            const [cell1, cell2] = cells;
+            const c1 = grid.getCell(cell1.row, cell1.col);
+            const c2 = grid.getCell(cell2.row, cell2.col);
+            
+            if (c1.isWall !== c2.isWall) {
+              grid.getCell(wall.row, wall.col).isWall = false;
+              
+              if (c1.isWall) {
+                c1.isWall = false;
+                this.addWallsToFrontier(grid, cell1.row, cell1.col, frontier);
+              } else {
+                c2.isWall = false;
+                this.addWallsToFrontier(grid, cell2.row, cell2.col, frontier);
+              }
+            }
+          }
+        }
+        
+        grid.getCell(grid.start.row, grid.start.col).isWall = false;
+        grid.getCell(grid.end.row, grid.end.col).isWall = false;
+      }
+
+      addWallsToFrontier(grid, row, col, frontier) {
+        const directions = [
+          { row: -1, col: 0 },
+          { row: 1, col: 0 },
+          { row: 0, col: -1 },
+          { row: 0, col: 1 }
+        ];
+        
+        for (const dir of directions) {
+          const wallRow = row + dir.row;
+          const wallCol = col + dir.col;
+          
+          if (grid.isValid(wallRow, wallCol)) {
+            const wall = grid.getCell(wallRow, wallCol);
+            if (wall.isWall) {
+              const alreadyInFrontier = frontier.some(w => w.row === wallRow && w.col === wallCol);
+              if (!alreadyInFrontier) {
+                frontier.push({ row: wallRow, col: wallCol });
+              }
+            }
+          }
+        }
+      }
+
+      getCellsAdjacentToWall(grid, wall) {
+        const cells = [];
+        const directions = [
+          { row: -1, col: 0 },
+          { row: 1, col: 0 },
+          { row: 0, col: -1 },
+          { row: 0, col: 1 }
+        ];
+        
+        for (const dir of directions) {
+          const cellRow = wall.row + dir.row;
+          const cellCol = wall.col + dir.col;
+          
+          if (grid.isValid(cellRow, cellCol)) {
+            cells.push({ row: cellRow, col: cellCol });
+          }
+        }
+        
+        return cells;
+      }
+
+      kruskals(grid) {
+        for (let row = 0; row < grid.height; row++) {
+          for (let col = 0; col < grid.width; col++) {
+            grid.getCell(row, col).isWall = false;
+          }
+        }
+        
+        const parent = {};
+        for (let row = 0; row < grid.height; row++) {
+          for (let col = 0; col < grid.width; col++) {
+            parent[`${row},${col}`] = `${row},${col}`;
+          }
+        }
+        
+        const find = (key) => {
+          if (parent[key] !== key) {
+            parent[key] = find(parent[key]);
+          }
+          return parent[key];
+        };
+        
+        const union = (key1, key2) => {
+          const root1 = find(key1);
+          const root2 = find(key2);
+          if (root1 !== root2) {
+            parent[root1] = root2;
+            return true;
+          }
+          return false;
+        };
+        
+        const edges = [];
+        for (let row = 0; row < grid.height; row++) {
+          for (let col = 0; col < grid.width; col++) {
+            if (col < grid.width - 1) {
+              edges.push({
+                cell1: { row, col },
+                cell2: { row, col: col + 1 }
+              });
+            }
+            if (row < grid.height - 1) {
+              edges.push({
+                cell1: { row, col },
+                cell2: { row: row + 1, col }
+              });
+            }
+          }
+        }
+        
+        for (let i = edges.length - 1; i > 0; i--) {
+          const j = Math.floor(Math.random() * (i + 1));
+          [edges[i], edges[j]] = [edges[j], edges[i]];
+        }
+        
+        for (let row = 0; row < grid.height; row++) {
+          for (let col = 0; col < grid.width; col++) {
+            grid.getCell(row, col).isWall = true;
+          }
+        }
+        
+        for (const edge of edges) {
+          const key1 = `${edge.cell1.row},${edge.cell1.col}`;
+          const key2 = `${edge.cell2.row},${edge.cell2.col}`;
+          
+          if (union(key1, key2)) {
+            grid.getCell(edge.cell1.row, edge.cell1.col).isWall = false;
+            grid.getCell(edge.cell2.row, edge.cell2.col).isWall = false;
+          }
+        }
+        
+        grid.getCell(grid.start.row, grid.start.col).isWall = false;
+        grid.getCell(grid.end.row, grid.end.col).isWall = false;
+      }
+    }
+
+    // Test helper: Check if path exists using BFS
+    function hasPath(grid, start, end) {
+      const queue = [start];
+      const visited = new Set();
+      visited.add(`${start.row},${start.col}`);
+      
+      while (queue.length > 0) {
+        const current = queue.shift();
+        
+        if (current.row === end.row && current.col === end.col) {
+          return true;
+        }
+        
+        const neighbors = grid.getNeighbors(current.row, current.col);
+        for (const neighbor of neighbors) {
+          const key = `${neighbor.row},${neighbor.col}`;
+          const cell = grid.getCell(neighbor.row, neighbor.col);
+          
+          if (!visited.has(key) && !cell.isWall) {
+            visited.add(key);
+            queue.push(neighbor);
+          }
+        }
+      }
+      
+      return false;
+    }
+
+    // Run tests
+    function runTests() {
+      const results = [];
+      const algorithms = ['recursive-backtracking', 'prims', 'kruskals'];
+      const generator = new MazeGenerator();
+      
+      for (const algorithm of algorithms) {
+        // Test 1: Start and end are paths
+        const grid1 = new Grid(15, 15);
+        generator.generate(grid1, algorithm);
+        const startIsPath = !grid1.getCell(grid1.start.row, grid1.start.col).isWall;
+        const endIsPath = !grid1.getCell(grid1.end.row, grid1.end.col).isWall;
+        results.push({
+          name: `${algorithm}: Start and end are paths`,
+          pass: startIsPath && endIsPath
+        });
+        
+        // Test 2: Path exists from start to end
+        const pathExists = hasPath(grid1, grid1.start, grid1.end);
+        results.push({
+          name: `${algorithm}: Path exists from start to end`,
+          pass: pathExists
+        });
+        
+        // Test 3: Not all cells are walls
+        let hasPathCells = false;
+        for (let row = 0; row < grid1.height; row++) {
+          for (let col = 0; col < grid1.width; col++) {
+            if (!grid1.getCell(row, col).isWall) {
+              hasPathCells = true;
+              break;
+            }
+          }
+          if (hasPathCells) break;
+        }
+        results.push({
+          name: `${algorithm}: Maze has path cells`,
+          pass: hasPathCells
+        });
+      }
+      
+      return results;
+    }
+
+    // Display results
+    const results = runTests();
+    const resultsDiv = document.getElementById('results');
+    
+    results.forEach(result => {
+      const div = document.createElement('div');
+      div.className = `test-result ${result.pass ? 'pass' : 'fail'}`;
+      div.textContent = `${result.pass ? '✓' : '✗'} ${result.name}`;
+      resultsDiv.appendChild(div);
+    });
+    
+    const passCount = results.filter(r => r.pass).length;
+    const totalCount = results.length;
+    
+    const summary = document.createElement('h2');
+    summary.textContent = `Results: ${passCount}/${totalCount} tests passed`;
+    summary.style.color = passCount === totalCount ? 'green' : 'red';
+    resultsDiv.insertBefore(summary, resultsDiv.firstChild);
+  </script>
+</body>
+</html>
